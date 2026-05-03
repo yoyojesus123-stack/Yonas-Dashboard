@@ -1,29 +1,26 @@
 # MKC Developmental Commission Dashboard
 
-Google Apps Script web app for managing employees and projects.
-
-## Features
-- Dashboard with project status summary
-- Employee management with ET number color coding
-- Project tracking with auto-calculated status
-- Region summary
-- Reports
-
-## Project Status Logic
-| Condition | Status |
-|-----------|--------|
-| > 5 years from signing | Expired |
-| ~5 years (4.5-5.5) | Terminal Report |
-| ~2.5 years (2.0-2.5) | Mid Term |
-| Below 5 years | On The Way |
-| No signing date | Excluded |
+Google Apps Script web application for managing employees and projects.
 
 ## Setup
 1. Open Google Sheets → Extensions → Apps Script
-2. Copy Code.gs content
-3. Create Dashboard.html file
-4. Run setupDashboard()
+2. Paste Code.gs content into Code.gs
+3. Create Dashboard.html file and paste HTML code
+4. Run setupDashboard() function
 5. Deploy as web app
 
-## License
-MIT
+## Project Status Logic
+| Years from Signing | Status |
+|-------------------|--------|
+| > 5 years | Expired |
+| 4.5 - 5.5 years | Terminal Report |
+| 2.0 - 2.5 years | Mid Term |
+| < 5 years | On The Way |
+| No signing date | Excluded |
+
+## Sheets Structure
+### Employees
+S/N | ET No. | Full Name | Gender | Department | Position | Office Type | Hire Date | Duration | Phone | Email | Status
+
+### Projects
+S/N | ET No. | Project Name | Project Place | Region | Agreement Signed Date | Agreement End Date | Update Date | Agreement Signed For | Progress Years | Project Status
