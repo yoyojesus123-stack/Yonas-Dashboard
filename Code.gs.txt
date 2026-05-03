@@ -1,9 +1,10 @@
 // ============================================
 // MKC DEVELOPMENTAL COMMISSION DASHBOARD
+// GitHub: https://github.com/yourusername/mkc-dashboard
 // ============================================
 
 function doGet(e) {
-  const template = HtmlService.createTemplateFromFile('Dashboard');
+  var template = HtmlService.createTemplateFromFile('Dashboard');
   template.page = e && e.parameter && e.parameter.page ? e.parameter.page : 'home';
   return template.evaluate()
     .setTitle('MKC Developmental Commission - Dashboard')
@@ -15,144 +16,309 @@ function include(filename) {
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
 }
 
+// ============================================
+// SETUP - Run this first from Apps Script editor
+// ============================================
 function setupDashboard() {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    let emp = ss.getSheetByName('Employees') || ss.insertSheet('Employees');
-    let prj = ss.getSheetByName('Projects') || ss.insertSheet('Projects');
-    const eData = emp.getDataRange().getValues();
-    if (eData.length < 2 || !eData[0][0]) {
-      const h = ['S/N','ET No.','Full Name','Gender','Department','Position','Office Type','Hire Date','Duration','Phone','Email','Status'];
-      emp.getRange(1,1,1,h.length).setValues([h]);
-      emp.getRange(1,1,1,h.length).setBackground('#1a237e').setFontColor('#fff').setFontWeight('bold');
-      emp.autoResizeColumns(1,h.length);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    
+    var empSheet = ss.getSheetByName('Employees');
+    if (!empSheet) empSheet = ss.insertSheet('Employees');
+    
+    if (empSheet.getLastRow() === 0) {
+      var empHeaders = ['S/N', 'ET No.', 'Full Name', 'Gender', 'Department', 'Position', 'Office Type', 'Hire Date', 'Duration', 'Phone', 'Email', 'Status'];
+      empSheet.getRange(1, 1, 1, empHeaders.length).setValues([empHeaders]);
+      empSheet.getRange(1, 1, 1, empHeaders.length).setBackground('#1a237e').setFontColor('#ffffff').setFontWeight('bold');
+      empSheet.autoResizeColumns(1, empHeaders.length);
     }
-    const pData = prj.getDataRange().getValues();
-    if (pData.length < 2 || !pData[0][0]) {
-      const h = ['S/N','ET No.','Project Name','Project Place','Region','Agreement Signed Date','Agreement End Date','Update Date','Agreement Signed For','Progress Years','Project Status'];
-      prj.getRange(1,1,1,h.length).setValues([h]);
-      prj.getRange(1,1,1,h.length).setBackground('#1a237e').setFontColor('#fff').setFontWeight('bold');
-      prj.autoResizeColumns(1,h.length);
+    
+    var projSheet = ss.getSheetByName('Projects');
+    if (!projSheet) projSheet = ss.insertSheet('Projects');
+    
+    if (projSheet.getLastRow() === 0) {
+      var projHeaders = ['S/N', 'ET No.', 'Project Name', 'Project Place', 'Region', 'Agreement Signed Date', 'Agreement End Date', 'Update Date', 'Agreement Signed For', 'Progress Years', 'Project Status'];
+      projSheet.getRange(1, 1, 1, projHeaders.length).setValues([projHeaders]);
+      projSheet.getRange(1, 1, 1, projHeaders.length).setBackground('#1a237e').setFontColor('#ffffff').setFontWeight('bold');
+      projSheet.autoResizeColumns(1, projHeaders.length);
     }
-    SpreadsheetApp.getUi().alert('Setup complete.');
-  } catch(e) { SpreadsheetApp.getUi().alert('Error: '+e); }
+    
+    return 'Setup complete!';
+  } catch(e) {
+    return 'Error: ' + e.toString();
+  }
 }
 
+// ============================================
+// MAIN DATA FUNCTION
+// ============================================
 function getDashboardData() {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const empS = ss.getSheetByName('Employees');
-    const prjS = ss.getSheetByName('Projects');
-    if (!empS || !prjS) return { success: false, error: 'Sheets not found. Run setupDashboard() first.' };
-    const empD = getEmployeeData(empS);
-    const prjD = getProjectData(prjS);
-    const regD = getRegionSummary(prjS);
-    const repD = generateReports(empD, prjD);
-    return { success: true, employees: empD, projects: prjD, regionSummary: regD, reports: repD, lastUpdated: new Date().toString() };
-  } catch(e) { return { success: false, error: e.toString() }; }
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var empSheet = ss.getSheetByName('Employees');
+    var projSheet = ss.getSheetByName('Projects');
+    
+    if (!empSheet || !projSheet) {
+      return { success: false, error: 'Sheets not found. Run setupDashboard() first.' };
+    }
+    
+    var empData = empSheet.getDataRange().getValues();
+    var projData = projSheet.getDataRange().getValues();
+    
+    var employees = getEmployees(empData);
+    var projects = getProjects(projData);
+    var regions = getRegions(projData);
+    var reports = getReports(employees, projects);
+    
+    return {
+      success: true,
+      employees: employees,
+      projects: projects,
+      regionSummary: regions,
+      reports: reports,
+      lastUpdated: new Date().toString()
+    };
+  } catch(e) {
+    return { success: false, error: e.toString() };
+  }
 }
 
 function getSheetUrl() {
-  try { return SpreadsheetApp.getActiveSpreadsheet().getUrl(); } catch(e) { return ''; }
+  return SpreadsheetApp.getActiveSpreadsheet().getUrl();
 }
 
-function calculateProjectStatus(progressYears, signedDate, endDate) {
-  if (!signedDate || String(signedDate).trim() === '') return '';
-  let sd;
-  try { sd = new Date(signedDate); if (isNaN(sd.getTime())) return ''; } catch(e) { return ''; }
-  const now = new Date();
-  const yrs = (now - sd) / (1000*60*60*24*365.25);
-  let ended = false;
-  if (endDate && String(endDate).trim() !== '') {
-    try { const ed = new Date(endDate); if (!isNaN(ed.getTime())) ended = now > ed; } catch(e) {}
+// ============================================
+// EMPLOYEES
+// ============================================
+function getEmployees(data) {
+  var list = [];
+  var depts = {};
+  var colors = {};
+  var palette = ['#4caf50','#2196f3','#ff9800','#9c27b0','#f44336','#00bcd4','#ff5722','#3f51b5','#009688','#e91e63'];
+  var colorIdx = 0;
+  var male = 0, female = 0, active = 0, head = 0, branch = 0;
+  
+  if (data.length < 2) {
+    return { total:0, list:[], departments:[], headOffice:0, branchOffice:0, male:0, female:0, active:0, inactive:0, genderPercentages:{male:0,female:0}, etColors:{} };
   }
-  if (yrs > 5 || ended) return 'Expired';
-  if (yrs >= 4.5 && yrs <= 5.5) return 'Terminal Report';
-  if (yrs >= 2.0 && yrs <= 2.5) return 'Mid Term';
-  if (yrs < 5.0) return 'On The Way';
-  return 'On The Way';
-}
-
-function getEmployeeData(sheet) {
-  try {
-    const d = sheet.getDataRange().getValues();
-    if (d.length < 2) return { total:0, list:[], departments:[], headOffice:0, branchOffice:0, male:0, female:0, active:0, inactive:0, genderPercentages:{male:0,female:0}, etColors:{} };
-    const list=[], depts={}, colors={};
-    const pal=['#4caf50','#2196f3','#ff9800','#9c27b0','#f44336','#00bcd4','#ff5722','#3f51b5','#009688','#e91e63'];
-    let ci=0, m=0, f=0, act=0, ho=0, bo=0;
-    for(let i=1;i<d.length;i++){const et=String(d[i][1]||'').trim();if(et&&!colors[et]){colors[et]=pal[ci%pal.length];ci++;}}
-    for(let i=1;i<d.length;i++){
-      const r=d[i]; if(!r[1]) continue;
-      const ot=String(r[6]||'Head Office'); if(ot==='Head Office')ho++;else bo++;
-      const et=String(r[1]||'').trim();
-      const hd=r[7]?new Date(r[7]):null; let dur='';
-      if(hd&&!isNaN(hd.getTime())){
-        const tm=(new Date().getFullYear()-hd.getFullYear())*12+(new Date().getMonth()-hd.getMonth());
-        dur=tm<12?tm+' months':Math.floor(tm/12)+' yr'+(Math.floor(tm/12)>1?'s':'')+(tm%12>0?' '+tm%12+' mo':'');
-      }
-      list.push({sn:String(r[0]||''),etNo:et,name:String(r[2]||''),gender:String(r[3]||''),department:String(r[4]||''),position:String(r[5]||''),officeType:ot,hireDate:formatDate(r[7]),duration:dur||String(r[8]||''),phone:String(r[9]||''),email:String(r[10]||''),status:String(r[11]||'Active'),etColor:colors[et]||'#9e9e9e'});
-      if(String(r[3])==='Male')m++; if(String(r[3])==='Female')f++;
-      if(r[4]) depts[String(r[4])]=(depts[String(r[4])]||0)+1;
-      if(String(r[11]||'Active')==='Active') act++;
+  
+  // Assign colors to ET numbers
+  for (var i = 1; i < data.length; i++) {
+    var et = String(data[i][1] || '').trim();
+    if (et && !colors[et]) {
+      colors[et] = palette[colorIdx % palette.length];
+      colorIdx++;
     }
-    const t=list.length;
-    return {total:t,male:m,female:f,active:act,inactive:t-act,headOffice:ho,branchOffice:bo,departments:Object.entries(depts).map(([n,c])=>({name:n,count:c,percentage:t?Math.round(c/t*100):0})),list:list,etColors:colors,genderPercentages:{male:t?Math.round(m/t*100):0,female:t?Math.round(f/t*100):0}};
-  } catch(e) { return {total:0,list:[],departments:[],headOffice:0,branchOffice:0,male:0,female:0,active:0,inactive:0,genderPercentages:{male:0,female:0},etColors:{}}; }
-}
-
-function getProjectData(sheet) {
-  try {
-    const d = sheet.getDataRange().getValues();
-    if (d.length < 2) return { total:0, midTerm:0, terminalReport:0, expired:0, onTheWay:0, noStatus:0, list:[], byRegion:{}, byStatus:{}, overdue:[], completionRate:0 };
-    const list=[], rS={}, sS={};
-    let mt=0, tr=0, ex=0, ow=0, ns=0;
-    for(let i=1;i<d.length;i++){
-      const r=d[i]; if(!r[1]) continue;
-      const st=calculateProjectStatus(String(r[9]||'0'),r[5],r[6]);
-      if(st==='Mid Term')mt++; else if(st==='Terminal Report')tr++; else if(st==='Expired')ex++; else if(st==='On The Way')ow++; else ns++;
-      if(st){ rS[String(r[4]||'Unassigned')]=(rS[String(r[4]||'Unassigned')]||0)+1; sS[st]=(sS[st]||0)+1; }
-      list.push({sn:String(r[0]||''),etNo:String(r[1]||''),projectName:String(r[2]||'Unnamed'),projectPlace:String(r[3]||''),region:String(r[4]||'Unassigned'),agreementSignedDate:formatDate(r[5]),agreementEndDate:formatDate(r[6]),updateDate:formatDate(r[7]),agreementSignedFor:String(r[8]||''),progressYears:String(r[9]||'0'),projectStatus:st||'No Signed Date',fullLocation:(String(r[3]||'')?String(r[3])+', ':'')+String(r[4]||''),isExpired:st==='Expired',isActive:st!=='Expired'});
+  }
+  
+  // Process employees
+  for (var i = 1; i < data.length; i++) {
+    var row = data[i];
+    if (!row[1]) continue;
+    
+    var et = String(row[1]).trim();
+    var office = String(row[6] || 'Head Office');
+    var gender = String(row[3] || '');
+    var dept = String(row[4] || '');
+    var status = String(row[11] || 'Active');
+    
+    if (office === 'Head Office') head++; else branch++;
+    if (gender === 'Male') male++;
+    if (gender === 'Female') female++;
+    if (dept) depts[dept] = (depts[dept] || 0) + 1;
+    if (status === 'Active') active++;
+    
+    // Calculate duration
+    var dur = '';
+    if (row[7]) {
+      try {
+        var hd = new Date(row[7]);
+        if (!isNaN(hd.getTime())) {
+          var now = new Date();
+          var m = (now.getFullYear() - hd.getFullYear()) * 12 + (now.getMonth() - hd.getMonth());
+          if (m < 12) dur = m + ' months';
+          else dur = Math.floor(m/12) + ' yr' + (Math.floor(m/12)>1?'s':'') + (m%12>0?' '+m%12+' mo':'');
+        }
+      } catch(e) {}
     }
-    return { total:list.length, midTerm:mt, terminalReport:tr, expired:ex, onTheWay:ow, noStatus:ns, list:list, byRegion:rS, byStatus:sS, overdue:list.filter(p=>p.isExpired), completionRate:list.length?Math.round(tr/list.length*100):0 };
-  } catch(e) { return { total:0, midTerm:0, terminalReport:0, expired:0, onTheWay:0, noStatus:0, list:[], byRegion:{}, byStatus:{}, overdue:[], completionRate:0 }; }
-}
-
-function getRegionSummary(sheet) {
-  try {
-    const d=sheet.getDataRange().getValues();
-    if(d.length<2) return {success:true,regions:[],totalProjects:0,totalRegions:0};
-    const rm={};
-    for(let i=1;i<d.length;i++){
-      const r=d[i]; if(!r[1]) continue;
-      const reg=String(r[4]||'Unassigned');
-      const st=calculateProjectStatus(String(r[9]||'0'),r[5],r[6]);
-      if(!rm[reg]) rm[reg]={region:reg,totalProjects:0,midTerm:0,terminalReport:0,expired:0,onTheWay:0,noStatus:0,places:{}};
-      rm[reg].totalProjects++;
-      if(st==='Mid Term')rm[reg].midTerm++; else if(st==='Terminal Report')rm[reg].terminalReport++; else if(st==='Expired')rm[reg].expired++; else if(st==='On The Way')rm[reg].onTheWay++; else rm[reg].noStatus++;
-      if(r[3]) rm[reg].places[String(r[3])]=(rm[reg].places[String(r[3])]||0)+1;
-    }
-    const regs=Object.values(rm).map(r=>({...r,uniquePlaces:Object.keys(r.places).length,completionRate:r.totalProjects?Math.round(r.terminalReport/r.totalProjects*100):0})).sort((a,b)=>b.totalProjects-a.totalProjects);
-    return {success:true,regions:regs,totalProjects:d.length-1,totalRegions:regs.length};
-  } catch(e) { return {success:true,regions:[],totalProjects:0,totalRegions:0}; }
-}
-
-function generateReports(emp, prj) {
+    
+    list.push({
+      sn: String(row[0] || ''), etNo: et, name: String(row[2] || ''),
+      gender: gender, department: dept, position: String(row[5] || ''),
+      officeType: office, hireDate: formatDate(row[7]),
+      duration: dur || String(row[8] || ''), phone: String(row[9] || ''),
+      email: String(row[10] || ''), status: status, etColor: colors[et] || '#9e9e9e'
+    });
+  }
+  
+  var total = list.length;
+  var deptArr = [];
+  var deptKeys = Object.keys(depts);
+  for (var d = 0; d < deptKeys.length; d++) {
+    deptArr.push({ name: deptKeys[d], count: depts[deptKeys[d]], percentage: total ? Math.round(depts[deptKeys[d]]/total*100) : 0 });
+  }
+  
   return {
-    regionStats: Object.entries(prj.byRegion||{}).map(([r,c])=>({region:r,projectCount:c,percentage:prj.total?Math.round(c/prj.total*100):0})),
-    statusDistribution: Object.entries(prj.byStatus||{}).map(([s,c])=>({status:s,count:c,percentage:prj.total?Math.round(c/prj.total*100):0})),
-    departmentStats: (emp.departments||[]).map(d=>({name:d.name,employeeCount:d.count,percentage:d.percentage})),
-    totalEmployees:emp.total||0, totalProjects:prj.total||0,
-    activeProjects:prj.onTheWay||0, completedProjects:prj.terminalReport||0,
-    overdueCount:(prj.overdue||[]).length, completionRate:prj.completionRate||0,
-    headOfficeEmployees:emp.headOffice||0, branchOfficeEmployees:emp.branchOffice||0
+    total: total, male: male, female: female, active: active, inactive: total-active,
+    headOffice: head, branchOffice: branch, departments: deptArr, list: list, etColors: colors,
+    genderPercentages: { male: total?Math.round(male/total*100):0, female: total?Math.round(female/total*100):0 }
   };
 }
 
-function formatDate(d) {
-  if(!d) return '';
+// ============================================
+// PROJECTS
+// ============================================
+function getProjects(data) {
+  var list = [];
+  var rStats = {}, sStats = {};
+  var mid = 0, term = 0, exp = 0, way = 0, none = 0;
+  
+  if (data.length < 2) {
+    return { total:0, midTerm:0, terminalReport:0, expired:0, onTheWay:0, noStatus:0, list:[], byRegion:{}, byStatus:{}, overdue:[], completionRate:0 };
+  }
+  
+  for (var i = 1; i < data.length; i++) {
+    var row = data[i];
+    if (!row[1]) continue;
+    
+    var status = calcStatus(row[5], row[6]);
+    var region = String(row[4] || 'Unassigned');
+    
+    if (status === 'Mid Term') mid++;
+    else if (status === 'Terminal Report') term++;
+    else if (status === 'Expired') exp++;
+    else if (status === 'On The Way') way++;
+    else none++;
+    
+    if (status) {
+      rStats[region] = (rStats[region] || 0) + 1;
+      sStats[status] = (sStats[status] || 0) + 1;
+    }
+    
+    list.push({
+      sn: String(row[0] || ''), etNo: String(row[1] || ''),
+      projectName: String(row[2] || ''), projectPlace: String(row[3] || ''),
+      region: region, agreementSignedDate: formatDate(row[5]),
+      agreementEndDate: formatDate(row[6]), updateDate: formatDate(row[7]),
+      agreementSignedFor: String(row[8] || ''), progressYears: String(row[9] || '0'),
+      projectStatus: status || 'No Signed Date', isExpired: status === 'Expired'
+    });
+  }
+  
+  var overdue = [];
+  for (var j = 0; j < list.length; j++) {
+    if (list[j].isExpired) overdue.push(list[j]);
+  }
+  
+  return {
+    total: list.length, midTerm: mid, terminalReport: term, expired: exp,
+    onTheWay: way, noStatus: none, list: list, byRegion: rStats,
+    byStatus: sStats, overdue: overdue,
+    completionRate: list.length ? Math.round(term/list.length*100) : 0
+  };
+}
+
+// ============================================
+// CALCULATE PROJECT STATUS
+// ============================================
+function calcStatus(signedDate, endDate) {
+  if (!signedDate || String(signedDate).trim() === '') return '';
+  
+  var sd;
   try {
-    const dt=new Date(d); if(isNaN(dt.getTime())) return String(d);
-    const m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    return dt.getDate()+' '+m[dt.getMonth()]+' '+dt.getFullYear();
-  } catch(e) { return String(d||''); }
+    sd = new Date(signedDate);
+    if (isNaN(sd.getTime())) return '';
+  } catch(e) { return ''; }
+  
+  var now = new Date();
+  var years = (now - sd) / (1000 * 60 * 60 * 24 * 365.25);
+  
+  var ended = false;
+  if (endDate && String(endDate).trim() !== '') {
+    try {
+      var ed = new Date(endDate);
+      if (!isNaN(ed.getTime())) ended = now > ed;
+    } catch(e) {}
+  }
+  
+  if (years > 5 || ended) return 'Expired';
+  if (years >= 4.5 && years <= 5.5) return 'Terminal Report';
+  if (years >= 2.0 && years <= 2.5) return 'Mid Term';
+  if (years < 5.0) return 'On The Way';
+  return 'On The Way';
+}
+
+// ============================================
+// REGIONS
+// ============================================
+function getRegions(data) {
+  if (data.length < 2) return { success:true, regions:[], totalProjects:0, totalRegions:0 };
+  
+  var map = {};
+  
+  for (var i = 1; i < data.length; i++) {
+    var row = data[i];
+    if (!row[1]) continue;
+    
+    var reg = String(row[4] || 'Unassigned');
+    var st = calcStatus(row[5], row[6]);
+    
+    if (!map[reg]) map[reg] = { region:reg, total:0, places:{} };
+    map[reg].total++;
+    if (row[3]) map[reg].places[String(row[3])] = (map[reg].places[String(row[3])] || 0) + 1;
+  }
+  
+  var regs = [];
+  var keys = Object.keys(map);
+  for (var k = 0; k < keys.length; k++) {
+    var r = map[keys[k]];
+    regs.push({ region: r.region, totalProjects: r.total, uniquePlaces: Object.keys(r.places).length });
+  }
+  regs.sort(function(a,b) { return b.totalProjects - a.totalProjects; });
+  
+  return { success:true, regions:regs, totalProjects: data.length-1, totalRegions: regs.length };
+}
+
+// ============================================
+// REPORTS
+// ============================================
+function getReports(emp, proj) {
+  var rStats = [];
+  var rKeys = Object.keys(proj.byRegion || {});
+  for (var i = 0; i < rKeys.length; i++) {
+    var c = proj.byRegion[rKeys[i]];
+    rStats.push({ region: rKeys[i], projectCount: c, percentage: proj.total ? Math.round(c/proj.total*100) : 0 });
+  }
+  
+  var sStats = [];
+  var sKeys = Object.keys(proj.byStatus || {});
+  for (var j = 0; j < sKeys.length; j++) {
+    var sc = proj.byStatus[sKeys[j]];
+    sStats.push({ status: sKeys[j], count: sc, percentage: proj.total ? Math.round(sc/proj.total*100) : 0 });
+  }
+  
+  var dStats = [];
+  for (var d = 0; d < (emp.departments || []).length; d++) {
+    var dept = emp.departments[d];
+    dStats.push({ name: dept.name, employeeCount: dept.count, percentage: dept.percentage });
+  }
+  
+  return {
+    regionStats: rStats, statusDistribution: sStats, departmentStats: dStats,
+    totalEmployees: emp.total || 0, totalProjects: proj.total || 0,
+    overdueCount: (proj.overdue || []).length, completionRate: proj.completionRate || 0
+  };
+}
+
+// ============================================
+// FORMAT DATE
+// ============================================
+function formatDate(val) {
+  if (!val) return '';
+  try {
+    var d = new Date(val);
+    if (isNaN(d.getTime())) return String(val);
+    var m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return d.getDate() + ' ' + m[d.getMonth()] + ' ' + d.getFullYear();
+  } catch(e) { return String(val || ''); }
 }
