@@ -12,7 +12,7 @@ body{font-family:Arial,sans-serif;background:linear-gradient(135deg,#1a237e,#0d1
 .nav-container{max-width:1400px;margin:0 auto;padding:10px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
 .logo h2{color:#1a237e;font-size:16px}.logo p{color:#666;font-size:10px}
 .nav-links{display:flex;gap:5px;flex-wrap:wrap}
-.nav-btn{padding:8px 16px;background:0 0;border:0;cursor:pointer;font-size:13px;color:#666;border-radius:8px;transition:.3s;white-space:nowrap}
+.nav-btn{padding:8px 16px;background:transparent;border:0;cursor:pointer;font-size:13px;color:#666;border-radius:8px;transition:.3s;white-space:nowrap}
 .nav-btn:hover{background:#f0f0f0}.nav-btn.active{background:#1a237e;color:#fff}
 .nav-actions{display:flex;gap:8px;align-items:center}
 .view-sheet-btn{background:#ff9800;color:#fff;border:0;padding:8px 16px;border-radius:8px;cursor:pointer;font-size:13px}
@@ -39,16 +39,18 @@ tr:hover{background:#f5f5f5}tr:last-child td{border-bottom:none}
 .status-on-the-way{background:#ff9800;color:#fff}
 .status-active{background:#4caf50;color:#fff}
 .status-inactive{background:#f44336;color:#fff}
-.status-no-dates,.status-no-signed-date{background:#9e9e9e;color:#fff}
-.expired-row{background-color:#fff5f5!important}.expired-row:hover{background-color:#ffe0e0!important}
+.status-no-signed-date{background:#9e9e9e;color:#fff}
+.expired-row{background-color:#fff5f5!important}
+.expired-row:hover{background-color:#ffe0e0!important}
 .expired-text{color:#f44336;font-weight:600}
 .et-color-dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:middle}
-.email-link{color:#1a237e;text-decoration:none;font-size:12px}.email-link:hover{text-decoration:underline}
-.phone-text{color:#333;font-size:12px;white-space:nowrap}
-.duration-text{font-size:12px;color:#666;white-space:nowrap}
+.email-link{color:#1a237e;text-decoration:none;font-size:12px}
+.email-link:hover{text-decoration:underline}
+.phone-text,.duration-text{font-size:12px;color:#666;white-space:nowrap}
 .progress-bar{height:8px;background:#e0e0e0;border-radius:4px;overflow:hidden;min-width:60px}
 .progress-fill{height:100%;background:linear-gradient(90deg,#1a237e,#4caf50);border-radius:4px;transition:.3s}
-.total-row{background:#f0f0ff!important;font-weight:700}.total-row td{border-top:2px solid #1a237e;font-size:14px}
+.total-row{background:#f0f0ff!important;font-weight:700}
+.total-row td{border-top:2px solid #1a237e;font-size:14px}
 .filter-bar{display:flex;gap:10px;margin-bottom:15px;flex-wrap:wrap}
 .search-input{padding:8px 12px;border:1px solid #ddd;border-radius:6px;flex:1;min-width:200px;font-size:13px}
 .filter-select{padding:8px 12px;border:1px solid #ddd;border-radius:6px;font-size:13px;background:#fff}
@@ -88,94 +90,368 @@ tr:hover{background:#f5f5f5}tr:last-child td{border-bottom:none}
 <div class="container" id="app"><div class="loading"><div class="spinner"></div><p>Loading Dashboard...</p></div></div>
 
 <script>
-let dashboardData=null,currentPage='home';
-window.addEventListener('load',()=>loadDashboardData());
-function loadDashboardData(){showLoading('Loading...');google.script.run.withSuccessHandler(data=>{dashboardData=data;data&&data.success?renderAllPages():showError(data?data.error:'Unknown error')}).withFailureHandler(e=>showError(e.message||'Failed')).getDashboardData()}
-function refreshData(){loadDashboardData()}
-function viewSheet(){google.script.run.withSuccessHandler(u=>u?window.open(u,'_blank'):alert('No URL')).getSheetUrl()}
-function showLoading(m){document.getElementById('app').innerHTML='<div class="loading"><div class="spinner"></div><p>'+m+'</p></div>'}
-function showError(m){document.getElementById('app').innerHTML='<div class="error-message"><strong>⚠️ Error</strong><br><br>'+m+'<br><br><small>Run <b>setupDashboard()</b> first.</small><br><br><button class="btn" onclick="refreshData()">🔄 Retry</button></div>'}
-function getStatusClass(s){if(!s)return'';return'status-'+s.toLowerCase().replace(/\s+/g,'-')}
-function renderAllPages(){const e=dashboardData.employees||{},p=dashboardData.projects||{},r=dashboardData.regionSummary||{},rep=dashboardData.reports||{};document.getElementById('app').innerHTML=renderHome(e,p,r)+renderEmployees(e)+renderProjects(p)+renderRegions(r)+renderReports(rep,e,p,r)+'<div class="last-updated">🕐 Last updated: '+dashboardData.lastUpdated+'</div>';showPage(currentPage)}
+var dashboardData = null;
+var currentPage = 'home';
 
-function renderHome(e,p,r){
-const ov=p.overdue||[],pl=p.list||[],regs=r.regions||[],t=p.total||0,tp=regs.reduce((s,r)=>s+r.uniquePlaces,0),wd=(p.midTerm||0)+(p.terminalReport||0)+(p.expired||0)+(p.onTheWay||0);
-return '<div id="page-home" class="page active">'+
-'<div class="stats-grid">'+
-'<div class="stat-card"><div class="stat-title">👥 Total Employees</div><div class="stat-value">'+(e.total||0)+'</div><div class="stat-sub">Head: '+(e.headOffice||0)+' | Branch: '+(e.branchOffice||0)+'</div></div>'+
-'<div class="stat-card"><div class="stat-title">📋 Total Projects</div><div class="stat-value">'+t+'</div><div class="stat-sub">'+(r.totalRegions||0)+' regions</div></div>'+
-'<div class="stat-card"><div class="stat-title">🔴 Expired</div><div class="stat-value" style="color:'+(ov.length>0?'#f44336':'#4caf50')+'">'+ov.length+'</div><div class="stat-sub">>5 years</div></div>'+
-'<div class="stat-card"><div class="stat-title">🟠 On The Way</div><div class="stat-value" style="color:#ff9800">'+(p.onTheWay||0)+'</div><div class="stat-sub">In progress</div></div>'+
-'<div class="stat-card"><div class="stat-title">📍 Places</div><div class="stat-value">'+tp+'</div><div class="stat-sub">Project sites</div></div>'+
-'</div>'+
-'<div class="table-container"><div class="table-title">📊 Project Summary by Status<div class="legend-box"><span class="legend-item"><span style="color:#2196f3">●</span> Mid Term (~2.5 yrs)</span><span class="legend-item"><span style="color:#4caf50">●</span> Terminal (~5 yrs)</span><span class="legend-item"><span style="color:#f44336">●</span> Expired (>5 yrs)</span><span class="legend-item"><span style="color:#ff9800">●</span> On The Way (<2.5 yrs)</span></div></div>'+
-'<table><thead><tr><th>Status</th><th>Count</th><th>%</th><th>Distribution</th></tr></thead><tbody>'+
-'<tr><td><span class="status-badge status-mid-term">Mid Term</span></td><td class="text-blue">'+(p.midTerm||0)+'</td><td>'+(wd?Math.round((p.midTerm||0)/wd*100):0)+'%</td><td><div class="progress-bar"><div class="progress-fill" style="width:'+(wd?Math.round((p.midTerm||0)/wd*100):0)+'%;background:#2196f3"></div></div></td></tr>'+
-'<tr><td><span class="status-badge status-terminal-report">Terminal Report</span></td><td class="text-green">'+(p.terminalReport||0)+'</td><td>'+(wd?Math.round((p.terminalReport||0)/wd*100):0)+'%</td><td><div class="progress-bar"><div class="progress-fill" style="width:'+(wd?Math.round((p.terminalReport||0)/wd*100):0)+'%;background:#4caf50"></div></div></td></tr>'+
-'<tr><td><span class="status-badge status-expired">Expired</span></td><td class="text-red">'+(p.expired||0)+'</td><td>'+(wd?Math.round((p.expired||0)/wd*100):0)+'%</td><td><div class="progress-bar"><div class="progress-fill" style="width:'+(wd?Math.round((p.expired||0)/wd*100):0)+'%;background:#f44336"></div></div></td></tr>'+
-'<tr><td><span class="status-badge status-on-the-way">On The Way</span></td><td class="text-orange">'+(p.onTheWay||0)+'</td><td>'+(wd?Math.round((p.onTheWay||0)/wd*100):0)+'%</td><td><div class="progress-bar"><div class="progress-fill" style="width:'+(wd?Math.round((p.onTheWay||0)/wd*100):0)+'%;background:#ff9800"></div></div></td></tr>'+
-'<tr class="total-row"><td><strong>TOTAL (with dates)</strong></td><td><strong>'+wd+'</strong></td><td><strong>100%</strong></td><td></td></tr>'+
-((p.noStatus||0)>0?'<tr style="background:#fafafa"><td><span class="status-badge status-no-dates">No Dates</span></td><td style="color:#999">'+(p.noStatus||0)+'</td><td style="color:#999">-</td><td style="color:#999;font-size:11px">Missing signed/end date</td></tr>':'')+
-'</tbody></table></div>'+
-'<div class="table-container"><div class="table-title">🗺️ Region Summary</div>'+(regs.length>0?'<table><thead><tr><th>Region</th><th>Total</th><th>Places</th><th>%</th></tr></thead><tbody>'+regs.map(r=>'<tr><td><strong>'+r.region+'</strong></td><td><strong>'+r.totalProjects+'</strong></td><td>'+r.uniquePlaces+'</td><td><strong>'+(t?Math.round(r.totalProjects/t*100):0)+'%</strong></td></tr>').join('')+'<tr class="total-row"><td><strong>TOTAL</strong></td><td><strong>'+t+'</strong></td><td><strong>'+tp+'</strong></td><td><strong>100%</strong></td></tr></tbody></table>':'<div class="empty-state">No data</div>')+'</div>'+
-'<div class="table-container"><div class="table-title">📋 Recent Projects</div>'+(pl.length>0?'<table><thead><tr><th>S/N</th><th>ET No.</th><th>Project Name</th><th>Place</th><th>Region</th><th>Progress</th><th>Status</th></tr></thead><tbody>'+pl.slice(0,10).map(p=>'<tr class="'+(p.isExpired?'expired-row':'')+'"><td>'+p.sn+'</td><td><strong>'+p.etNo+'</strong></td><td>'+p.projectName+'</td><td>'+(p.projectPlace||'-')+'</td><td>'+p.region+'</td><td>'+p.progressYears+' yrs</td><td><span class="status-badge '+getStatusClass(p.projectStatus)+'">'+p.projectStatus+'</span></td></tr>').join('')+'</tbody></table>':'<div class="empty-state">No projects</div>')+'</div>'+
-(ov.length>0?'<div class="table-container"><div class="table-title" style="color:#f44336">⚠️ Expired Agreements ('+ov.length+')</div><table><thead><tr><th>S/N</th><th>ET No.</th><th>Project Name</th><th>Place</th><th>Region</th><th>Agreement End</th></tr></thead><tbody>'+ov.map(p=>'<tr class="expired-row"><td>'+p.sn+'</td><td><strong>'+p.etNo+'</strong></td><td>'+p.projectName+'</td><td>'+(p.projectPlace||'-')+'</td><td>'+p.region+'</td><td class="expired-text">'+p.agreementEndDate+'</td></tr>').join('')+'</tbody></table></div>':'')+
-'</div>';
+window.addEventListener('load', function() {
+  loadDashboardData();
+});
+
+function loadDashboardData() {
+  showLoading('Loading Dashboard...');
+  google.script.run
+    .withSuccessHandler(function(data) {
+      dashboardData = data;
+      if (data && data.success) {
+        renderAllPages();
+      } else {
+        showError(data ? data.error : 'Unknown error');
+      }
+    })
+    .withFailureHandler(function(error) {
+      showError(error.message || 'Failed to load data');
+    })
+    .getDashboardData();
 }
 
-function renderEmployees(e){
-const l=e.list||[],ec=e.etColors||{};
-return '<div id="page-employees" class="page">'+
-'<div class="stats-grid"><div class="stat-card"><div class="stat-title">Total</div><div class="stat-value">'+(e.total||0)+'</div></div><div class="stat-card"><div class="stat-title">Head Office</div><div class="stat-value">'+(e.headOffice||0)+'</div></div><div class="stat-card"><div class="stat-title">Branch</div><div class="stat-value">'+(e.branchOffice||0)+'</div></div><div class="stat-card"><div class="stat-title">Active</div><div class="stat-value">'+(e.active||0)+'</div></div><div class="stat-card"><div class="stat-title">Male</div><div class="stat-value">'+(e.male||0)+'</div></div><div class="stat-card"><div class="stat-title">Female</div><div class="stat-value">'+(e.female||0)+'</div></div></div>'+
-'<div class="table-container"><div class="table-title">🎨 ET Color Legend</div><div style="display:flex;flex-wrap:wrap;gap:10px">'+Object.entries(ec).map(([n,c])=>'<span style="display:flex;align-items:center;gap:5px;padding:5px 12px;background:#f5f5f5;border-radius:20px;font-size:12px"><span style="width:14px;height:14px;border-radius:50%;background:'+c+'"></span><strong>'+n+'</strong></span>').join('')+'</div></div>'+
-'<div class="table-container"><div class="table-title">👥 Employees<span style="font-size:12px;font-weight:400"> Total: '+l.length+'</span></div>'+(l.length>0?'<div class="filter-bar"><input type="text" class="search-input" placeholder="🔍 Search..." onkeyup="filterEmployees()" id="employeeSearch"><select class="filter-select" onchange="filterEmployees()" id="officeFilter"><option value="">All Offices</option><option value="Head Office">Head Office</option><option value="Branch Office">Branch Office</option></select><select class="filter-select" onchange="filterEmployees()" id="empStatusFilter"><option value="">All Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div><div style="overflow-x:auto"><table id="employeesTable"><thead><tr><th>S/N</th><th>ET No.</th><th>Name</th><th>Gender</th><th>Department</th><th>Position</th><th>Office</th><th>Hire Date</th><th>Duration</th><th>Phone</th><th>Email</th><th>Status</th></tr></thead><tbody>'+l.map(emp=>'<tr data-office="'+emp.officeType+'" data-status="'+emp.status+'" style="border-left:4px solid '+emp.etColor+'"><td>'+emp.sn+'</td><td><span class="et-color-dot" style="background:'+emp.etColor+'"></span><strong>'+emp.etNo+'</strong></td><td><strong>'+emp.name+'</strong></td><td>'+emp.gender+'</td><td>'+emp.department+'</td><td>'+emp.position+'</td><td>'+emp.officeType+'</td><td>'+emp.hireDate+'</td><td><span class="duration-text">'+(emp.duration||'-')+'</span></td><td><span class="phone-text">'+(emp.phone||'-')+'</span></td><td>'+(emp.email?'<a href="mailto:'+emp.email+'" class="email-link">'+emp.email+'</a>':'-')+'</td><td><span class="status-badge '+getStatusClass(emp.status)+'">'+emp.status+'</span></td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state">No employees</div>')+'</div></div>';
+function refreshData() { loadDashboardData(); }
+
+function viewSheet() {
+  google.script.run
+    .withSuccessHandler(function(url) {
+      if (url) window.open(url, '_blank');
+      else alert('Could not get sheet URL');
+    })
+    .getSheetUrl();
 }
 
-function renderProjects(p){
-const l=p.list||[],rgs=[...new Set(l.map(x=>x.region).filter(Boolean))].sort(),sts=['Mid Term','Terminal Report','Expired','On The Way','No Signed Date'];
-return '<div id="page-projects" class="page">'+
-'<div class="stats-grid"><div class="stat-card"><div class="stat-title">📋 Total</div><div class="stat-value">'+(p.total||0)+'</div></div><div class="stat-card"><div class="stat-title">🔵 Mid Term</div><div class="stat-value" style="color:#2196f3">'+(p.midTerm||0)+'</div><div class="stat-sub">~2.5 yrs</div></div><div class="stat-card"><div class="stat-title">🟢 Terminal</div><div class="stat-value" style="color:#4caf50">'+(p.terminalReport||0)+'</div><div class="stat-sub">~5 yrs</div></div><div class="stat-card"><div class="stat-title">🔴 Expired</div><div class="stat-value" style="color:#f44336">'+(p.expired||0)+'</div><div class="stat-sub">>5 yrs</div></div><div class="stat-card"><div class="stat-title">🟠 On The Way</div><div class="stat-value" style="color:#ff9800">'+(p.onTheWay||0)+'</div><div class="stat-sub"><2.5 yrs</div></div>'+((p.noStatus||0)>0?'<div class="stat-card"><div class="stat-title">⚪ No Dates</div><div class="stat-value" style="color:#999">'+p.noStatus+'</div><div class="stat-sub">Missing dates</div></div>':'')+'</div>'+
-'<div class="table-container"><div class="table-title">📋 Projects<span style="font-size:12px;font-weight:400"> Total: '+l.length+'</span></div><div class="filter-bar"><input type="text" class="search-input" placeholder="🔍 Search..." onkeyup="filterProjects()" id="projectSearch"><select class="filter-select" onchange="filterProjects()" id="statusFilter"><option value="">All</option>'+sts.map(s=>'<option value="'+s+'">'+s+'</option>').join('')+'</select><select class="filter-select" onchange="filterProjects()" id="regionFilter"><option value="">All Regions</option>'+rgs.map(r=>'<option value="'+r+'">'+r+'</option>').join('')+'</select></div>'+(l.length>0?'<div style="overflow-x:auto"><table id="projectsTable"><thead><tr><th>S/N</th><th>ET No.</th><th>Project Name</th><th>Place</th><th>Region</th><th>Agreement Signed</th><th>Agreement End</th><th>Signed For</th><th>Progress</th><th>Status</th></tr></thead><tbody>'+l.map(p=>'<tr class="'+(p.isExpired?'expired-row':'')+'" data-status="'+p.projectStatus+'" data-region="'+p.region+'"><td>'+p.sn+'</td><td><strong>'+p.etNo+'</strong></td><td><strong>'+p.projectName+'</strong></td><td>'+(p.projectPlace||'-')+'</td><td>'+p.region+'</td><td>'+p.agreementSignedDate+'</td><td class="'+(p.isExpired?'expired-text':'')+'">'+p.agreementEndDate+(p.isExpired?' ⚠️':'')+'</td><td>'+p.agreementSignedFor+'</td><td>'+p.progressYears+' yrs</td><td><span class="status-badge '+getStatusClass(p.projectStatus)+'">'+p.projectStatus+'</span></td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state">No projects</div>')+'</div></div>';
+function showLoading(msg) {
+  document.getElementById('app').innerHTML = '<div class="loading"><div class="spinner"></div><p>' + msg + '</p></div>';
 }
 
-function renderRegions(r){
-const regs=r.regions||[],t=r.totalProjects||0,tp=regs.reduce((s,r)=>s+r.uniquePlaces,0);
-return '<div id="page-regions" class="page">'+
-'<div class="stats-grid"><div class="stat-card"><div class="stat-title">🗺️ Regions</div><div class="stat-value">'+(r.totalRegions||0)+'</div></div><div class="stat-card"><div class="stat-title">📋 Projects</div><div class="stat-value">'+t+'</div></div><div class="stat-card"><div class="stat-title">📍 Places</div><div class="stat-value">'+tp+'</div></div><div class="stat-card"><div class="stat-title">📊 Avg/Region</div><div class="stat-value">'+(r.totalRegions?(t/r.totalRegions).toFixed(1):0)+'</div></div></div>'+
-'<div class="table-container"><div class="table-title">🗺️ Region Summary</div>'+(regs.length>0?'<table><thead><tr><th>Region</th><th>Total</th><th>Places</th><th>%</th></tr></thead><tbody>'+regs.map(r=>'<tr><td><strong>'+r.region+'</strong></td><td><strong>'+r.totalProjects+'</strong></td><td>'+r.uniquePlaces+'</td><td><strong>'+(t?Math.round(r.totalProjects/t*100):0)+'%</strong></td></tr>').join('')+'<tr class="total-row"><td><strong>TOTAL</strong></td><td><strong>'+t+'</strong></td><td><strong>'+tp+'</strong></td><td><strong>100%</strong></td></tr></tbody></table>':'<div class="empty-state">No data</div>')+'</div></div>';
+function showError(msg) {
+  document.getElementById('app').innerHTML = '<div class="error-message"><strong>⚠️ Error</strong><br><br>' + msg + '<br><br><small>Run <b>setupDashboard()</b> first.</small><br><br><button class="btn" onclick="refreshData()">🔄 Retry</button></div>';
 }
 
-function renderReports(rep,e,p,r){
-const rs=rep.regionStats||[],sd=rep.statusDistribution||[],ds=rep.departmentStats||[],tp=(r.regions||[]).reduce((s,r)=>s+r.uniquePlaces,0);
-return '<div id="page-reports" class="page">'+
-'<div class="stats-grid"><div class="stat-card"><div class="stat-title">👥 Employees</div><div class="stat-value">'+(rep.totalEmployees||0)+'</div></div><div class="stat-card"><div class="stat-title">📋 Projects</div><div class="stat-value">'+(rep.totalProjects||0)+'</div></div><div class="stat-card"><div class="stat-title">🗺️ Regions</div><div class="stat-value">'+(rs.length||0)+'</div></div><div class="stat-card"><div class="stat-title">⚠️ Expired</div><div class="stat-value" style="color:'+(rep.overdueCount>0?'#f44336':'#4caf50')+'">'+(rep.overdueCount||0)+'</div></div><div class="stat-card"><div class="stat-title">📍 Places</div><div class="stat-value">'+tp+'</div></div><div class="stat-card"><div class="stat-title">🟠 On The Way</div><div class="stat-value">'+(p.onTheWay||0)+'</div></div></div>'+
-'<div class="table-container"><div class="table-title">🗺️ Region Distribution</div>'+(rs.length>0?'<table><thead><tr><th>Region</th><th>Projects</th><th>%</th><th>Distribution</th></tr></thead><tbody>'+rs.map(r=>'<tr><td><strong>'+r.region+'</strong></td><td><strong>'+r.projectCount+'</strong></td><td>'+r.percentage+'%</td><td><div class="progress-bar"><div class="progress-fill" style="width:'+r.percentage+'%"></div></div></td></tr>').join('')+'</tbody></table>':'<div class="empty-state">No data</div>')+'</div>'+
-'<div class="table-container"><div class="table-title">📊 Status Distribution</div>'+(sd.length>0?'<table><thead><tr><th>Status</th><th>Count</th><th>%</th><th>Distribution</th></tr></thead><tbody>'+sd.map(s=>'<tr><td><span class="status-badge '+getStatusClass(s.status)+'">'+s.status+'</span></td><td><strong>'+s.count+'</strong></td><td>'+s.percentage+'%</td><td><div class="progress-bar"><div class="progress-fill" style="width:'+s.percentage+'%"></div></div></td></tr>').join('')+'</tbody></table>':'<div class="empty-state">No data</div>')+'</div>'+
-'<div class="table-container"><div class="table-title">🏢 Departments</div>'+(ds.length>0?'<table><thead><tr><th>Department</th><th>Employees</th><th>%</th></tr></thead><tbody>'+ds.map(d=>'<tr><td><strong>'+d.name+'</strong></td><td>'+d.employeeCount+'</td><td>'+d.percentage+'%</td></tr>').join('')+'</tbody></table>':'<div class="empty-state">No data</div>')+'</div></div>';
+function getStatusClass(s) {
+  if (!s) return '';
+  return 'status-' + s.toLowerCase().replace(/\\s+/g, '-');
 }
 
-function filterEmployees(){
-const t=document.getElementById('employeesTable');if(!t)return;
-const s=(document.getElementById('employeeSearch')?.value||'').toLowerCase();
-const o=document.getElementById('officeFilter')?.value||'';
-const st=document.getElementById('empStatusFilter')?.value||'';
-t.querySelectorAll('tbody tr').forEach(r=>{r.style.display=(!s||r.textContent.toLowerCase().includes(s))&&(!o||r.getAttribute('data-office')===o)&&(!st||r.getAttribute('data-status')===st)?'':'none'});}
+function renderAllPages() {
+  var e = dashboardData.employees || {};
+  var p = dashboardData.projects || {};
+  var r = dashboardData.regionSummary || {};
+  var rep = dashboardData.reports || {};
+  document.getElementById('app').innerHTML = 
+    renderHome(e, p, r) + 
+    renderEmployees(e) + 
+    renderProjects(p) + 
+    renderRegions(r) + 
+    renderReports(rep, e, p, r) + 
+    '<div class="last-updated">🕐 Last updated: ' + dashboardData.lastUpdated + '</div>';
+  showPage(currentPage);
+}
 
-function filterProjects(){
-const t=document.getElementById('projectsTable');if(!t)return;
-const s=(document.getElementById('projectSearch')?.value||'').toLowerCase();
-const sf=document.getElementById('statusFilter')?.value||'';
-const rf=document.getElementById('regionFilter')?.value||'';
-t.querySelectorAll('tbody tr').forEach(r=>{r.style.display=(!s||r.textContent.toLowerCase().includes(s))&&(!sf||r.getAttribute('data-status')===sf)&&(!rf||r.getAttribute('data-region')===rf)?'':'none'});}
+// ============================================
+// HOME PAGE
+// ============================================
+function renderHome(e, p, r) {
+  var ov = p.overdue || [];
+  var pl = p.list || [];
+  var regs = r.regions || [];
+  var t = p.total || 0;
+  var tp = 0;
+  for (var i = 0; i < regs.length; i++) { tp += regs[i].uniquePlaces || 0; }
+  var wd = (p.midTerm || 0) + (p.terminalReport || 0) + (p.expired || 0) + (p.onTheWay || 0);
+  
+  var h = '<div id="page-home" class="page active">';
+  
+  // Stats
+  h += '<div class="stats-grid">';
+  h += '<div class="stat-card"><div class="stat-title">👥 Employees</div><div class="stat-value">' + (e.total || 0) + '</div><div class="stat-sub">Head: ' + (e.headOffice || 0) + ' | Branch: ' + (e.branchOffice || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">📋 Projects</div><div class="stat-value">' + t + '</div><div class="stat-sub">' + (r.totalRegions || 0) + ' regions</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">🔴 Expired</div><div class="stat-value" style="color:' + (ov.length > 0 ? '#f44336' : '#4caf50') + '">' + ov.length + '</div><div class="stat-sub">&gt;5 years</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">🟠 On The Way</div><div class="stat-value" style="color:#ff9800">' + (p.onTheWay || 0) + '</div><div class="stat-sub">In progress</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">📍 Places</div><div class="stat-value">' + tp + '</div><div class="stat-sub">Project sites</div></div>';
+  h += '</div>';
+  
+  // Status Summary
+  h += '<div class="table-container"><div class="table-title">📊 Project Summary<div class="legend-box"><span class="legend-item"><span style="color:#2196f3">●</span> Mid</span><span class="legend-item"><span style="color:#4caf50">●</span> Terminal</span><span class="legend-item"><span style="color:#f44336">●</span> Expired</span><span class="legend-item"><span style="color:#ff9800">●</span> On Way</span></div></div>';
+  h += '<table><thead><tr><th>Status</th><th>Count</th><th>%</th><th>Distribution</th></tr></thead><tbody>';
+  h += '<tr><td><span class="status-badge status-mid-term">Mid Term</span></td><td class="text-blue">' + (p.midTerm || 0) + '</td><td>' + (wd ? Math.round((p.midTerm || 0) / wd * 100) : 0) + '%</td><td><div class="progress-bar"><div class="progress-fill" style="width:' + (wd ? Math.round((p.midTerm || 0) / wd * 100) : 0) + '%;background:#2196f3"></div></div></td></tr>';
+  h += '<tr><td><span class="status-badge status-terminal-report">Terminal Report</span></td><td class="text-green">' + (p.terminalReport || 0) + '</td><td>' + (wd ? Math.round((p.terminalReport || 0) / wd * 100) : 0) + '%</td><td><div class="progress-bar"><div class="progress-fill" style="width:' + (wd ? Math.round((p.terminalReport || 0) / wd * 100) : 0) + '%;background:#4caf50"></div></div></td></tr>';
+  h += '<tr><td><span class="status-badge status-expired">Expired</span></td><td class="text-red">' + (p.expired || 0) + '</td><td>' + (wd ? Math.round((p.expired || 0) / wd * 100) : 0) + '%</td><td><div class="progress-bar"><div class="progress-fill" style="width:' + (wd ? Math.round((p.expired || 0) / wd * 100) : 0) + '%;background:#f44336"></div></div></td></tr>';
+  h += '<tr><td><span class="status-badge status-on-the-way">On The Way</span></td><td class="text-orange">' + (p.onTheWay || 0) + '</td><td>' + (wd ? Math.round((p.onTheWay || 0) / wd * 100) : 0) + '%</td><td><div class="progress-bar"><div class="progress-fill" style="width:' + (wd ? Math.round((p.onTheWay || 0) / wd * 100) : 0) + '%;background:#ff9800"></div></div></td></tr>';
+  h += '<tr class="total-row"><td><strong>TOTAL</strong></td><td><strong>' + wd + '</strong></td><td><strong>100%</strong></td><td></td></tr>';
+  if ((p.noStatus || 0) > 0) {
+    h += '<tr style="background:#fafafa"><td><span class="status-badge status-no-signed-date">No Dates</span></td><td style="color:#999">' + (p.noStatus || 0) + '</td><td style="color:#999">-</td><td style="color:#999;font-size:11px">Missing dates</td></tr>';
+  }
+  h += '</tbody></table></div>';
+  
+  // Region Summary
+  h += '<div class="table-container"><div class="table-title">🗺️ Regions</div>';
+  if (regs.length > 0) {
+    h += '<table><thead><tr><th>Region</th><th>Total</th><th>Places</th><th>%</th></tr></thead><tbody>';
+    for (var j = 0; j < regs.length; j++) {
+      h += '<tr><td><strong>' + regs[j].region + '</strong></td><td><strong>' + regs[j].totalProjects + '</strong></td><td>' + regs[j].uniquePlaces + '</td><td><strong>' + (t ? Math.round(regs[j].totalProjects / t * 100) : 0) + '%</strong></td></tr>';
+    }
+    h += '<tr class="total-row"><td><strong>TOTAL</strong></td><td><strong>' + t + '</strong></td><td><strong>' + tp + '</strong></td><td><strong>100%</strong></td></tr></tbody></table>';
+  } else {
+    h += '<div class="empty-state">No region data</div>';
+  }
+  h += '</div>';
+  
+  // Recent Projects
+  h += '<div class="table-container"><div class="table-title">📋 Recent Projects</div>';
+  if (pl.length > 0) {
+    h += '<table><thead><tr><th>S/N</th><th>ET No.</th><th>Project Name</th><th>Place</th><th>Region</th><th>Progress</th><th>Status</th></tr></thead><tbody>';
+    var lim = Math.min(10, pl.length);
+    for (var k = 0; k < lim; k++) {
+      var pk = pl[k];
+      h += '<tr class="' + (pk.isExpired ? 'expired-row' : '') + '"><td>' + pk.sn + '</td><td><strong>' + pk.etNo + '</strong></td><td>' + pk.projectName + '</td><td>' + (pk.projectPlace || '-') + '</td><td>' + pk.region + '</td><td>' + pk.progressYears + ' yrs</td><td><span class="status-badge ' + getStatusClass(pk.projectStatus) + '">' + pk.projectStatus + '</span></td></tr>';
+    }
+    h += '</tbody></table>';
+  } else {
+    h += '<div class="empty-state">No projects</div>';
+  }
+  h += '</div>';
+  
+  // Expired Alert
+  if (ov.length > 0) {
+    h += '<div class="table-container"><div class="table-title" style="color:#f44336">⚠️ Expired (' + ov.length + ')</div><table><thead><tr><th>S/N</th><th>ET No.</th><th>Project Name</th><th>Place</th><th>Region</th><th>Agreement End</th></tr></thead><tbody>';
+    for (var m = 0; m < ov.length; m++) {
+      h += '<tr class="expired-row"><td>' + ov[m].sn + '</td><td><strong>' + ov[m].etNo + '</strong></td><td>' + ov[m].projectName + '</td><td>' + (ov[m].projectPlace || '-') + '</td><td>' + ov[m].region + '</td><td class="expired-text">' + ov[m].agreementEndDate + '</td></tr>';
+    }
+    h += '</tbody></table></div>';
+  }
+  
+  h += '</div>';
+  return h;
+}
 
-function showPage(pn){
-currentPage=pn;
-document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-const sp=document.getElementById('page-'+pn);if(sp)sp.classList.add('active');
-document.querySelectorAll('.nav-btn').forEach(b=>{b.classList.remove('active');if(b.textContent.toLowerCase().includes(pn.toLowerCase()))b.classList.add('active')});
-window.scrollTo({top:0,behavior:'smooth'});}
+// ============================================
+// EMPLOYEES PAGE
+// ============================================
+function renderEmployees(e) {
+  var l = e.list || [];
+  var ec = e.etColors || {};
+  var h = '<div id="page-employees" class="page">';
+  h += '<div class="stats-grid">';
+  h += '<div class="stat-card"><div class="stat-title">Total</div><div class="stat-value">' + (e.total || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">Head Office</div><div class="stat-value">' + (e.headOffice || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">Branch</div><div class="stat-value">' + (e.branchOffice || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">Active</div><div class="stat-value">' + (e.active || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">Male</div><div class="stat-value">' + (e.male || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">Female</div><div class="stat-value">' + (e.female || 0) + '</div></div>';
+  h += '</div>';
+  
+  // ET Colors
+  h += '<div class="table-container"><div class="table-title">🎨 ET Colors</div><div style="display:flex;flex-wrap:wrap;gap:10px">';
+  var etKeys = Object.keys(ec);
+  for (var i = 0; i < etKeys.length; i++) {
+    h += '<span style="display:flex;align-items:center;gap:5px;padding:5px 12px;background:#f5f5f5;border-radius:20px;font-size:12px"><span style="width:14px;height:14px;border-radius:50%;background:' + ec[etKeys[i]] + '"></span><strong>' + etKeys[i] + '</strong></span>';
+  }
+  h += '</div></div>';
+  
+  // Employee Table
+  h += '<div class="table-container"><div class="table-title">👥 Employees<span style="font-size:12px;font-weight:400"> Total: ' + l.length + '</span></div>';
+  if (l.length > 0) {
+    h += '<div class="filter-bar"><input type="text" class="search-input" placeholder="🔍 Search..." onkeyup="filterEmployees()" id="employeeSearch"><select class="filter-select" onchange="filterEmployees()" id="officeFilter"><option value="">All Offices</option><option value="Head Office">Head Office</option><option value="Branch Office">Branch Office</option></select><select class="filter-select" onchange="filterEmployees()" id="empStatusFilter"><option value="">All Statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>';
+    h += '<div style="overflow-x:auto"><table id="employeesTable"><thead><tr><th>S/N</th><th>ET No.</th><th>Name</th><th>Gender</th><th>Dept</th><th>Position</th><th>Office</th><th>Hire Date</th><th>Duration</th><th>Phone</th><th>Email</th><th>Status</th></tr></thead><tbody>';
+    for (var j = 0; j < l.length; j++) {
+      var emp = l[j];
+      h += '<tr data-office="' + emp.officeType + '" data-status="' + emp.status + '" style="border-left:4px solid ' + emp.etColor + '"><td>' + emp.sn + '</td><td><span class="et-color-dot" style="background:' + emp.etColor + '"></span><strong>' + emp.etNo + '</strong></td><td><strong>' + emp.name + '</strong></td><td>' + emp.gender + '</td><td>' + emp.department + '</td><td>' + emp.position + '</td><td>' + emp.officeType + '</td><td>' + emp.hireDate + '</td><td>' + (emp.duration || '-') + '</td><td>' + (emp.phone || '-') + '</td><td>' + (emp.email ? '<a href="mailto:' + emp.email + '" class="email-link">' + emp.email + '</a>' : '-') + '</td><td><span class="status-badge ' + getStatusClass(emp.status) + '">' + emp.status + '</span></td></tr>';
+    }
+    h += '</tbody></table></div>';
+  } else {
+    h += '<div class="empty-state">No employees</div>';
+  }
+  h += '</div></div>';
+  return h;
+}
 
-document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key==='r'){e.preventDefault();refreshData()}});
+// ============================================
+// PROJECTS PAGE
+// ============================================
+function renderProjects(p) {
+  var l = p.list || [];
+  var seen = {};
+  var rgs = [];
+  for (var i = 0; i < l.length; i++) {
+    if (l[i].region && !seen[l[i].region]) { rgs.push(l[i].region); seen[l[i].region] = true; }
+  }
+  rgs.sort();
+  var sts = ['Mid Term', 'Terminal Report', 'Expired', 'On The Way', 'No Signed Date'];
+  
+  var h = '<div id="page-projects" class="page">';
+  h += '<div class="stats-grid">';
+  h += '<div class="stat-card"><div class="stat-title">📋 Total</div><div class="stat-value">' + (p.total || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">🔵 Mid Term</div><div class="stat-value" style="color:#2196f3">' + (p.midTerm || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">🟢 Terminal</div><div class="stat-value" style="color:#4caf50">' + (p.terminalReport || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">🔴 Expired</div><div class="stat-value" style="color:#f44336">' + (p.expired || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">🟠 On The Way</div><div class="stat-value" style="color:#ff9800">' + (p.onTheWay || 0) + '</div></div>';
+  if ((p.noStatus || 0) > 0) h += '<div class="stat-card"><div class="stat-title">⚪ No Dates</div><div class="stat-value" style="color:#999">' + p.noStatus + '</div></div>';
+  h += '</div>';
+  
+  h += '<div class="table-container"><div class="table-title">📋 Projects<span style="font-size:12px;font-weight:400"> Total: ' + l.length + '</span></div>';
+  h += '<div class="filter-bar"><input type="text" class="search-input" placeholder="🔍 Search..." onkeyup="filterProjects()" id="projectSearch"><select class="filter-select" onchange="filterProjects()" id="statusFilter"><option value="">All</option>';
+  for (var s = 0; s < sts.length; s++) h += '<option value="' + sts[s] + '">' + sts[s] + '</option>';
+  h += '</select><select class="filter-select" onchange="filterProjects()" id="regionFilter"><option value="">All Regions</option>';
+  for (var r = 0; r < rgs.length; r++) h += '<option value="' + rgs[r] + '">' + rgs[r] + '</option>';
+  h += '</select></div>';
+  
+  if (l.length > 0) {
+    h += '<div style="overflow-x:auto"><table id="projectsTable"><thead><tr><th>S/N</th><th>ET No.</th><th>Project Name</th><th>Place</th><th>Region</th><th>Signed</th><th>End</th><th>For</th><th>Progress</th><th>Status</th></tr></thead><tbody>';
+    for (var j = 0; j < l.length; j++) {
+      var pj = l[j];
+      h += '<tr class="' + (pj.isExpired ? 'expired-row' : '') + '" data-status="' + pj.projectStatus + '" data-region="' + pj.region + '"><td>' + pj.sn + '</td><td><strong>' + pj.etNo + '</strong></td><td><strong>' + pj.projectName + '</strong></td><td>' + (pj.projectPlace || '-') + '</td><td>' + pj.region + '</td><td>' + pj.agreementSignedDate + '</td><td class="' + (pj.isExpired ? 'expired-text' : '') + '">' + pj.agreementEndDate + (pj.isExpired ? ' ⚠️' : '') + '</td><td>' + pj.agreementSignedFor + '</td><td>' + pj.progressYears + ' yrs</td><td><span class="status-badge ' + getStatusClass(pj.projectStatus) + '">' + pj.projectStatus + '</span></td></tr>';
+    }
+    h += '</tbody></table></div>';
+  } else {
+    h += '<div class="empty-state">No projects</div>';
+  }
+  h += '</div></div>';
+  return h;
+}
+
+// ============================================
+// REGIONS PAGE
+// ============================================
+function renderRegions(r) {
+  var regs = r.regions || [];
+  var t = r.totalProjects || 0;
+  var tp = 0;
+  for (var i = 0; i < regs.length; i++) { tp += regs[i].uniquePlaces || 0; }
+  
+  var h = '<div id="page-regions" class="page">';
+  h += '<div class="stats-grid">';
+  h += '<div class="stat-card"><div class="stat-title">🗺️ Regions</div><div class="stat-value">' + (r.totalRegions || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">📋 Projects</div><div class="stat-value">' + t + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">📍 Places</div><div class="stat-value">' + tp + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">📊 Avg/Region</div><div class="stat-value">' + (r.totalRegions ? (t / r.totalRegions).toFixed(1) : 0) + '</div></div>';
+  h += '</div>';
+  
+  h += '<div class="table-container"><div class="table-title">🗺️ Region Summary</div>';
+  if (regs.length > 0) {
+    h += '<table><thead><tr><th>Region</th><th>Total</th><th>Places</th><th>%</th></tr></thead><tbody>';
+    for (var j = 0; j < regs.length; j++) {
+      h += '<tr><td><strong>' + regs[j].region + '</strong></td><td><strong>' + regs[j].totalProjects + '</strong></td><td>' + regs[j].uniquePlaces + '</td><td><strong>' + (t ? Math.round(regs[j].totalProjects / t * 100) : 0) + '%</strong></td></tr>';
+    }
+    h += '<tr class="total-row"><td><strong>TOTAL</strong></td><td><strong>' + t + '</strong></td><td><strong>' + tp + '</strong></td><td><strong>100%</strong></td></tr></tbody></table>';
+  } else {
+    h += '<div class="empty-state">No data</div>';
+  }
+  h += '</div></div>';
+  return h;
+}
+
+// ============================================
+// REPORTS PAGE
+// ============================================
+function renderReports(rep, e, p, r) {
+  var rs = rep.regionStats || [];
+  var sd = rep.statusDistribution || [];
+  var ds = rep.departmentStats || [];
+  var tp = 0;
+  var regs = r.regions || [];
+  for (var i = 0; i < regs.length; i++) { tp += regs[i].uniquePlaces || 0; }
+  
+  var h = '<div id="page-reports" class="page">';
+  h += '<div class="stats-grid">';
+  h += '<div class="stat-card"><div class="stat-title">👥 Employees</div><div class="stat-value">' + (rep.totalEmployees || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">📋 Projects</div><div class="stat-value">' + (rep.totalProjects || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">🗺️ Regions</div><div class="stat-value">' + (rs.length || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">⚠️ Expired</div><div class="stat-value" style="color:' + (rep.overdueCount > 0 ? '#f44336' : '#4caf50') + '">' + (rep.overdueCount || 0) + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">📍 Places</div><div class="stat-value">' + tp + '</div></div>';
+  h += '<div class="stat-card"><div class="stat-title">🟠 On The Way</div><div class="stat-value">' + (p.onTheWay || 0) + '</div></div>';
+  h += '</div>';
+  
+  h += '<div class="table-container"><div class="table-title">🗺️ Region Distribution</div>';
+  if (rs.length > 0) {
+    h += '<table><thead><tr><th>Region</th><th>Projects</th><th>%</th><th>Distribution</th></tr></thead><tbody>';
+    for (var j = 0; j < rs.length; j++) {
+      h += '<tr><td><strong>' + rs[j].region + '</strong></td><td><strong>' + rs[j].projectCount + '</strong></td><td>' + rs[j].percentage + '%</td><td><div class="progress-bar"><div class="progress-fill" style="width:' + rs[j].percentage + '%"></div></div></td></tr>';
+    }
+    h += '</tbody></table>';
+  } else { h += '<div class="empty-state">No data</div>'; }
+  h += '</div>';
+  
+  h += '<div class="table-container"><div class="table-title">📊 Status Distribution</div>';
+  if (sd.length > 0) {
+    h += '<table><thead><tr><th>Status</th><th>Count</th><th>%</th><th>Distribution</th></tr></thead><tbody>';
+    for (var k = 0; k < sd.length; k++) {
+      h += '<tr><td><span class="status-badge ' + getStatusClass(sd[k].status) + '">' + sd[k].status + '</span></td><td><strong>' + sd[k].count + '</strong></td><td>' + sd[k].percentage + '%</td><td><div class="progress-bar"><div class="progress-fill" style="width:' + sd[k].percentage + '%"></div></div></td></tr>';
+    }
+    h += '</tbody></table>';
+  } else { h += '<div class="empty-state">No data</div>'; }
+  h += '</div>';
+  
+  h += '<div class="table-container"><div class="table-title">🏢 Departments</div>';
+  if (ds.length > 0) {
+    h += '<table><thead><tr><th>Department</th><th>Employees</th><th>%</th></tr></thead><tbody>';
+    for (var m = 0; m < ds.length; m++) {
+      h += '<tr><td><strong>' + ds[m].name + '</strong></td><td>' + ds[m].employeeCount + '</td><td>' + ds[m].percentage + '%</td></tr>';
+    }
+    h += '</tbody></table>';
+  } else { h += '<div class="empty-state">No data</div>'; }
+  h += '</div></div>';
+  return h;
+}
+
+// ============================================
+// FILTERS
+// ============================================
+function filterEmployees() {
+  var t = document.getElementById('employeesTable');
+  if (!t) return;
+  var s = (document.getElementById('employeeSearch') ? document.getElementById('employeeSearch').value : '').toLowerCase();
+  var o = document.getElementById('officeFilter') ? document.getElementById('officeFilter').value : '';
+  var st = document.getElementById('empStatusFilter') ? document.getElementById('empStatusFilter').value : '';
+  var rows = t.querySelectorAll('tbody tr');
+  for (var i = 0; i < rows.length; i++) {
+    var txt = rows[i].textContent.toLowerCase();
+    var off = rows[i].getAttribute('data-office') || '';
+    var sta = rows[i].getAttribute('data-status') || '';
+    rows[i].style.display = (!s || txt.indexOf(s) !== -1) && (!o || off === o) && (!st || sta === st) ? '' : 'none';
+  }
+}
+
+function filterProjects() {
+  var t = document.getElementById('projectsTable');
+  if (!t) return;
+  var s = (document.getElementById('projectSearch') ? document.getElementById('projectSearch').value : '').toLowerCase();
+  var sf = document.getElementById('statusFilter') ? document.getElementById('statusFilter').value : '';
+  var rf = document.getElementById('regionFilter') ? document.getElementById('regionFilter').value : '';
+  var rows = t.querySelectorAll('tbody tr');
+  for (var i = 0; i < rows.length; i++) {
+    var txt = rows[i].textContent.toLowerCase();
+    var sta = rows[i].getAttribute('data-status') || '';
+    var reg = rows[i].getAttribute('data-region') || '';
+    rows[i].style.display = (!s || txt.indexOf(s) !== -1) && (!sf || sta === sf) && (!rf || reg === rf) ? '' : 'none';
+  }
+}
+
+// ============================================
+// NAVIGATION
+// ============================================
+function showPage(pn) {
+  currentPage = pn;
+  var pages = document.querySelectorAll('.page');
+  for (var i = 0; i < pages.length; i++) { pages[i].classList.remove('active'); }
+  var sp = document.getElementById('page-' + pn);
+  if (sp) sp.classList.add('active');
+  var btns = document.querySelectorAll('.nav-btn');
+  for (var j = 0; j < btns.length; j++) {
+    btns[j].classList.remove('active');
+    if (btns[j].textContent.toLowerCase().indexOf(pn.toLowerCase()) !== -1) btns[j].classList.add('active');
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+document.addEventListener('keydown', function(e) {
+  if (e.ctrlKey && e.key === 'r') { e.preventDefault(); refreshData(); }
+});
 </script>
 </body>
 </html>
